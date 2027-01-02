@@ -1,0 +1,46 @@
+# Example only: merge the new keys into global_config/cust.yml
+cust_summary:
+  dwl:                                  # EKS: one certificate per namespace
+    platform: ptp
+    default_region: us-east-1
+    default_short_region: nv
+    env_codes: {dev: ["1"], sit: ["1", "2"], prod: ["1"]}
+    certificate_type: {prod: external}  # optional, by env or env+code
+    upload_to_acm: {prod: true}         # optional; true sends the private key to ACM too
+    # Several regions (replaces default_region / default_short_region):
+    # regions:
+    #   nv: {aws_region: us-east-1}
+    #   ld: {aws_region: eu-west-2, env_codes: {prod: ["1"]}}
+  sys:
+    platform: sys
+    default_region: us-east-1
+    default_short_region: nv
+    env_codes: {prod: ["1"]}
+    certificate_type: external
+    # Your SYS prd sample wrote to .../sysuat. If that is intended:
+    # vault_namespace: {prod: "CaaS-Parent/A18708-FIS_Post_Trade_Processing_Platform/sysuat"}
+
+shared_certs:                           # one entry per cluster or server
+  amq-nonprod:
+    type: amq                           # Amazon MQ RabbitMQ behind an NLB
+    env: sit
+    region: nv
+    aws_region: us-east-1
+    common_name: amq-nonprod.sp.fisglobal.com
+    upload_to_acm: true
+  msk-prod:
+    type: msk
+    env: prod
+    region: nv
+    aws_region: us-east-1
+    common_name: kafka.sp.fisglobal.com
+    sans: [b-1.kafka.sp.fisglobal.com, b-2.kafka.sp.fisglobal.com]
+    upload_to_acm: true                 # for the NLB in front of MSK
+  ftps-prod:
+    type: ftps                          # Transfer Family FTPS (SFTP uses SSH host keys, not certificates)
+    env: prod
+    region: nv
+    aws_region: us-east-1
+    common_name: ftps.sp.fisglobal.com
+    certificate_type: external
+    upload_to_acm: true

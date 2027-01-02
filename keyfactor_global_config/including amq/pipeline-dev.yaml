@@ -1,0 +1,110 @@
+# PTPInfrastructureDev. Your office pipeline, reworked to read global_config. Replace REPLACE_ME values.
+# Runtime input "mode": "--plan" reports only, "apply" makes changes.
+pipeline:
+  name: Keyfactor Certificate Reconcile
+  identifier: Keyfactor_Certificate_Reconcile
+  description: Issues and renews certificates described in global_config using keyfactor.py
+  projectIdentifier: PTPInfrastructureDev
+  orgIdentifier: FIS_Post_Trade_Processing_Platfor
+  tags: {}
+  properties:
+    ci:
+      codebase:
+        connectorRef: github_ptp_sys_management
+        repoName: PTP-sys-management
+        build:
+          type: branch
+          spec:
+            branch: main
+  variables:
+    - name: mode
+      type: String
+      value: <+input>.default(--plan).allowedValues(--plan,apply)
+    - name: cert_env
+      type: String
+      value: <+input>.default(dev).allowedValues(dev)
+    - name: region
+      type: String
+      description: short region such as nv, or all
+      value: <+input>.default(all)
+  stages:
+    - stage:
+        name: Queue
+        identifier: Queue
+        description: One run at a time, so a certificate is never enrolled twice
+        type: Custom
+        spec:
+          execution:
+            steps:
+              - step:
+                  type: Queue
+                  name: Wait for earlier runs
+                  identifier: Wait_for_earlier_runs
+                  timeout: 1h
+                  spec:
+                    key: keyfactor-reconcile
+                    scope: Pipeline
+    - stage:
+        name: Reconcile Certificates
+        identifier: Reconcile_Certificates
+        type: CI
+        spec:
+          cloneCodebase: true
+          caching:
+            enabled: false
+          buildIntelligence:
+            enabled: false
+          infrastructure:
+            type: KubernetesDirect
+            spec:
+              connectorRef: <+input>
+              namespace: <+input>
+              serviceAccountName: <+input>
+              automountServiceAccountToken: true
+              os: Linux
+          execution:
+            steps:
+              - step:
+                  type: GitClone
+                  name: Clone global_config
+                  identifier: Clone_global_config
+                  spec:
+                    connectorRef: REPLACE_ME_global_config_connector
+                    repoName: global_config
+                    build:
+                      type: branch
+                      spec:
+                        branch: master
+                    cloneDirectory: /harness/global_config
+              - step:
+                  type: Run
+                  name: Reconcile certificates
+                  identifier: Reconcile_certificates
+                  timeout: 30m
+                  spec:
+                    connectorRef: account.harnessImage
+                    image: python:3.12-slim
+                    shell: Bash
+                    envVariables:
+                      MODE: <+pipeline.variables.mode>
+                      CERT_ENV: <+pipeline.variables.cert_env>
+                      REGION: <+pipeline.variables.region>
+                      KEYFACTOR_USERNAME: <+secrets.getValue("keyfactor_username")>
+                      KEYFACTOR_PASSWORD: <+secrets.getValue("keyfactor_password")>
+                    command: |-
+                      set -eu
+                      python3 -m pip install --user --quiet hvac "cryptography>=42" pyyaml boto3 requests
+
+                      ARGS="--reconcile --cust_file /harness/global_config/cust.yml --settings_file keyfactor/certs.yaml"
+                      if [ "$MODE" != "apply" ]; then ARGS="$ARGS --plan"; fi
+                      if [ "$CERT_ENV" = "both" ]; then CERT_ENV="sit,prod"; fi
+                      ARGS="$ARGS --only_env $CERT_ENV"
+                      if [ "$REGION" != "all" ]; then ARGS="$ARGS --only_region $REGION"; fi
+
+                      python3 keyfactor/scripts/keyfactor.py $ARGS
+        failureStrategies:
+          - onFailure:
+              errors:
+                - AllErrors
+              action:
+                type: MarkAsFailure
