@@ -1,0 +1,73 @@
+# uat: two triggers, create each one separately in Harness
+trigger:
+  name: Daily renewal uat
+  identifier: daily_renewal_uat
+  enabled: false        # enable after a --plan run looks right
+  orgIdentifier: FIS_Post_Trade_Processing_Platfor
+  projectIdentifier: PTPInfrastructurePrd
+  pipelineIdentifier: Keyfactor_Certificate_Reconcile
+  source:
+    type: Scheduled
+    spec:
+      type: Cron
+      spec:
+        expression: "27 5 * * *"
+  inputYaml: |
+    pipeline:
+      identifier: Keyfactor_Certificate_Reconcile
+      variables:
+        - {name: mode, type: String, value: apply}
+        - {name: cert_env, type: String, value: uat}
+        - {name: region, type: String, value: all}
+      stages:
+        - stage:
+            identifier: Reconcile_Certificates
+            type: CI
+            spec:
+              infrastructure:
+                type: KubernetesDirect
+                spec:
+                  connectorRef: REPLACE_ME_uat_k8s_connector
+                  namespace: REPLACE_ME_uat_namespace
+                  serviceAccountName: REPLACE_ME_uat_serviceaccount
+---
+trigger:
+  name: On cust.yml change uat
+  identifier: on_cust_yml_change_uat
+  enabled: false        # enable after a --plan run looks right
+  orgIdentifier: FIS_Post_Trade_Processing_Platfor
+  projectIdentifier: PTPInfrastructurePrd
+  pipelineIdentifier: Keyfactor_Certificate_Reconcile
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: Push
+        spec:
+          connectorRef: REPLACE_ME_global_config_connector
+          repoName: global_config
+          autoAbortPreviousExecutions: false
+          payloadConditions:
+            - {key: targetBranch, operator: Equals, value: master}
+            - {key: changedFiles, operator: Equals, value: cust.yml}
+          headerConditions: []
+          actions: []
+  inputYaml: |
+    pipeline:
+      identifier: Keyfactor_Certificate_Reconcile
+      variables:
+        - {name: mode, type: String, value: apply}
+        - {name: cert_env, type: String, value: uat}
+        - {name: region, type: String, value: all}
+      stages:
+        - stage:
+            identifier: Reconcile_Certificates
+            type: CI
+            spec:
+              infrastructure:
+                type: KubernetesDirect
+                spec:
+                  connectorRef: REPLACE_ME_uat_k8s_connector
+                  namespace: REPLACE_ME_uat_namespace
+                  serviceAccountName: REPLACE_ME_uat_serviceaccount

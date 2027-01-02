@@ -1,0 +1,69 @@
+# Rules for turning global_config/cust.yml into certificates. Values are from your sample requests.
+envs: [dev, sit, uat, prod]
+env_label: {prod: prd}                   # used in cluster and DNS names
+certificate_type: internal               # default: internal | external. cust.yml can override
+upload_to_acm: {dev: false, sit: false, uat: false, prod: false}   # true also sends the private key to ACM
+max_issue_per_run: 5                     # safety stop; raise for the first rollout
+key_size: 2048
+
+# Words: {customer} {env} {env_label} {code} {region} {platform} {cluster} {namespace} {dns_label} {domain}
+cluster_name: "eks-{platform}-{region}-{env_label}-{cluster_number}"
+namespace_name: "{customer}{env}{code}"  # CONFIRM: your Kubernetes namespace name (dwlprod1 or dwlprd1?)
+dns_label: "{customer}{env_label}{code}" # dwlprd1
+common_name: "api.{dns_label}.{domain}"
+sans: ["app.{dns_label}.{domain}"]
+domains: {dev: sp.int.fis.dev, sit: sp.fisglobal.com, uat: sp.fisglobal.com, prod: sp.fisglobal.com}
+
+vault_mount: kv
+vault_secret_path: "tls/{cluster}/{namespace}"           # your old requests used eks/alb/alb-<cluster>
+service_secret_path: "tls/{type}/{region}/{env}/{name}"  # AMQ, MSK, FTPS ...
+
+stores:   # auth_mount = the cluster the Harness build pod runs on
+  dev:
+    addr: REPLACE_ME_nonprod_vault_url
+    namespace: "CaaS-Parent/A18708-FIS_Post_Trade_Processing_Platform/sysdev"
+    role: REPLACE_ME
+    auth_mount: REPLACE_ME
+  sit:
+    addr: REPLACE_ME_vault_url
+    namespace: REPLACE_ME            # the full CaaS-Parent/... path for sit
+    role: REPLACE_ME
+    auth_mount: REPLACE_ME            # mount of the cluster in triggers-sit.yaml
+  uat:
+    addr: REPLACE_ME_vault_url
+    namespace: "CaaS-Parent/A18708-FIS_Post_Trade_Processing_Platform/sysuat"
+    role: REPLACE_ME
+    auth_mount: REPLACE_ME            # mount of the cluster in triggers-uat.yaml
+  prod:
+    addr: REPLACE_ME_vault_url
+    namespace: "CaaS-Parent/A18708-FIS_Post_Trade_Processing_Platform/sysprod"
+    role: sysprod-read               # CONFIRM it can create and update, despite the name
+    auth_mount: eks-sys-nv-prd-1
+
+aws_accounts: {dev: fisdev, sit: multiclient, uat: multiclient, prod: multiclient}
+acm_role_arn: {fisdev: "", multiclient: ""}   # role to assume if the build pod is in another account
+
+keyfactor:
+  api_server: fis.keyfactorpki.com
+  # Template names come from TEMPLATE_COLLECTION_MAPPING in keyfactor.py
+  types:
+    external:
+      certificate_authority: "Sectigo Gateway"
+      owner_role_name: "FIS-PTP DEVOPS_External Collection"
+      enrollment_pattern_id:          # only if Keyfactor needs a non-default pattern
+    internal:
+      certificate_authority: REPLACE_ME
+      owner_role_name: REPLACE_ME
+      enrollment_pattern_id:
+
+subject:
+  organization: "Fidelity National Information Services"
+  city: London
+  state: England
+  country: "US"
+
+metadata:
+  email: PTPInfrastructureReference@FISGLOBAL.COM
+  device_type: Other
+  Contact: FIS-PTP DEVOPS
+  Permissions: FIS-PTP DEVOPS

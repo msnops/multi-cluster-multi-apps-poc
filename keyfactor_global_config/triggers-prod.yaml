@@ -1,0 +1,73 @@
+# prod: two triggers, create each one separately in Harness
+trigger:
+  name: Daily renewal prod
+  identifier: daily_renewal_prod
+  enabled: false        # enable after a --plan run looks right
+  orgIdentifier: FIS_Post_Trade_Processing_Platfor
+  projectIdentifier: PTPInfrastructurePrd
+  pipelineIdentifier: Keyfactor_Certificate_Reconcile
+  source:
+    type: Scheduled
+    spec:
+      type: Cron
+      spec:
+        expression: "47 5 * * *"
+  inputYaml: |
+    pipeline:
+      identifier: Keyfactor_Certificate_Reconcile
+      variables:
+        - {name: mode, type: String, value: apply}
+        - {name: cert_env, type: String, value: prod}
+        - {name: region, type: String, value: all}
+      stages:
+        - stage:
+            identifier: Reconcile_Certificates
+            type: CI
+            spec:
+              infrastructure:
+                type: KubernetesDirect
+                spec:
+                  connectorRef: eks-sys-nv-prd-1-connector
+                  namespace: sysprod1
+                  serviceAccountName: vault-auth
+---
+trigger:
+  name: On cust.yml change prod
+  identifier: on_cust_yml_change_prod
+  enabled: false        # enable after a --plan run looks right
+  orgIdentifier: FIS_Post_Trade_Processing_Platfor
+  projectIdentifier: PTPInfrastructurePrd
+  pipelineIdentifier: Keyfactor_Certificate_Reconcile
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: Push
+        spec:
+          connectorRef: REPLACE_ME_global_config_connector
+          repoName: global_config
+          autoAbortPreviousExecutions: false
+          payloadConditions:
+            - {key: targetBranch, operator: Equals, value: master}
+            - {key: changedFiles, operator: Equals, value: cust.yml}
+          headerConditions: []
+          actions: []
+  inputYaml: |
+    pipeline:
+      identifier: Keyfactor_Certificate_Reconcile
+      variables:
+        - {name: mode, type: String, value: apply}
+        - {name: cert_env, type: String, value: prod}
+        - {name: region, type: String, value: all}
+      stages:
+        - stage:
+            identifier: Reconcile_Certificates
+            type: CI
+            spec:
+              infrastructure:
+                type: KubernetesDirect
+                spec:
+                  connectorRef: eks-sys-nv-prd-1-connector
+                  namespace: sysprod1
+                  serviceAccountName: vault-auth
